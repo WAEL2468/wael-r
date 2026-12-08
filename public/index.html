@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مطعم قوص الجديد | المنيو التفاعلي 3D ودليل مطاعم قوص والتتبع GPS</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Tajawal:wght@500;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <style>
+        body { font-family: 'Cairo', 'Tajawal', sans-serif; background-color: #0b0d10; color: #f8fafc; overflow-x: hidden; }
+        .bg-mesh {
+            background-image:
+                radial-gradient(at 15% 15%, rgba(234, 88, 12, 0.14) 0px, transparent 50%),
+                radial-gradient(at 85% 25%, rgba(245, 158, 11, 0.12) 0px, transparent 50%),
+                radial-gradient(at 50% 85%, rgba(234, 88, 12, 0.08) 0px, transparent 60%);
+        }
+        .perspective-container { perspective: 1200px; }
+        .card-3d {
+            transform-style: preserve-3d;
+            transition: transform 0.18s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.3s ease;
+            will-change: transform;
+            background: linear-gradient(145deg, #1b1f27 0%, #12151b 100%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 20px 35px -15px rgba(0, 0, 0, 0.75);
+        }
+        .card-3d:hover {
+            border-color: rgba(245, 158, 11, 0.45);
+            box-shadow: 0 30px 55px -15px rgba(0, 0, 0, 0.85), 0 0 25px rgba(245, 158, 11, 0.18);
+        }
+        .layer-z-10 { transform: translateZ(20px); }
+        .layer-z-20 { transform: translateZ(40px); }
+        .layer-z-30 { transform: translateZ(60px); }
+        .card-glare {
+            position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+            background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.16), transparent 65%);
+            opacity: 0; transition: opacity 0.3s ease; z-index: 5;
+        }
+        .card-3d:hover .card-glare { opacity: 1; }
+        @keyframes floatPlate {
+            0%, 100% { transform: translateZ(55px) translateY(0px) rotate(0deg); }
+            50% { transform: translateZ(65px) translateY(-6px) rotate(1.5deg); }
+        }
+        .card-3d:hover .plate-float { animation: floatPlate 3s ease-in-out infinite; }
+        .price-badge-3d {
+            background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+            box-shadow: 0 10px 20px rgba(234, 88, 12, 0.45), inset 0 2px 3px rgba(255, 255, 255, 0.4), 0 4px 0 #9a3412;
+            transform: translateZ(70px); transition: transform 0.2s ease;
+        }
+        .card-3d:hover .price-badge-3d { transform: translateZ(85px) scale(1.06); }
+        .food-stage-bg {
+            background: radial-gradient(circle at 50% 42%, rgba(245, 158, 11, 0.16) 0%, rgba(17, 21, 29, 0.95) 62%, #0a0c10 100%);
+        }
+        .food-layer-node { transition: transform 0.48s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease; will-change: transform, opacity; transform-style: preserve-3d; }
+        @keyframes gentleHoverLayer { 0%, 100% { margin-top: 0px; } 50% { margin-top: -4px; } }
+        .layer-floating { animation: gentleHoverLayer 3.4s ease-in-out infinite; }
+        .stage-floor-shadow { background: radial-gradient(ellipse at center, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, transparent 75%); transform: rotateX(72deg); }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        #gpsTrackingMap { height: 350px; width: 100%; border-radius: 1.25rem; z-index: 10; }
+        .leaflet-container { background: #0f172a !important; font-family: 'Cairo', sans-serif !important; }
+        .custom-gps-pin { display: flex; align-items: center; justify-content: center; border-radius: 9999px; box-shadow: 0 6px 18px rgba(0,0,0,0.65); border: 2.5px solid #ffffff; }
+        @keyframes driverPulse { 0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.75); } 70% { box-shadow: 0 0 0 16px rgba(245, 158, 11, 0); } 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); } }
+        .driver-marker-pulse { animation: driverPulse 1.8s infinite; }
+    </style>
+</head>
+<body class="bg-mesh min-h-screen flex flex-col">
+
+    <!-- ==================== Header ==================== -->
+    <header class="sticky top-0 z-40 bg-[#0b0d10]/90 backdrop-blur-xl border-b border-white/10">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 h-20 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-600/30 text-white text-xl font-black transform -rotate-3 shrink-0">
+                    <i class="fa-solid fa-fire-flame-curved"></i>
+                </div>
+                <div class="truncate">
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-xl font-black tracking-tight text-white truncate">مطعم قوص الجديد</h1>
+                        <span class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">متصل بالسيرفر</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 truncate">قوص • قنا — منيو 3D + تتبع GPS + توثيق الدليفري</p>
+                </div>
+            </div>
+
+            <!-- Main Portal Switcher -->
+            <div class="flex items-center bg-white/5 p-1 rounded-2xl border border-white/10 overflow-x-auto no-scrollbar">
+                <button data-portal="store" onclick="switchPortal('store')" class="portal-btn px-3 py-1.5 rounded-xl bg-amber-500 text-black text-xs font-black transition whitespace-nowrap cursor-pointer">
+                    <i class="fa-solid fa-utensils ml-1"></i>المتجر 3D
+                </button>
+                <button data-portal="rider" onclick="switchPortal('rider')" class="portal-btn px-3 py-1.5 rounded-xl text-slate-300 hover:text-white text-xs font-bold transition whitespace-nowrap cursor-pointer">
+                    <i class="fa-solid fa-motorcycle ml-1"></i>المندوب
+                </button>
+                <button data-portal="admin" onclick="switchPortal('admin')" class="portal-btn px-3 py-1.5 rounded-xl text-slate-300 hover:text-white text-xs font-bold transition whitespace-nowrap cursor-pointer">
+                    <i class="fa-solid fa-gauge-high ml-1"></i>الإدارة
+                </button>
+                <button onclick="openLiveTrackingModal()" class="px-3 py-1.5 rounded-xl text-emerald-300 hover:bg-emerald-500/15 text-xs font-extrabold transition whitespace-nowrap flex items-center gap-1.5 cursor-pointer">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                    <span class="hidden sm:inline">تتبع GPS</span>
+                </button>
+            </div>
+
+            <button onclick="toggleCartDrawer()" class="relative flex items-center gap-2 bg-gradient-to-l from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-white font-bold px-3 sm:px-4 py-2 rounded-2xl shadow-lg shadow-orange-600/25 active:scale-95 transition cursor-pointer shrink-0">
+                <i class="fa-solid fa-bag-shopping text-base"></i>
+                <span id="headerTotalPrice" class="hidden sm:inline text-xs font-black">0 ج.م</span>
+                <span id="cartCountBadge" class="bg-black/40 text-white text-xs font-black w-6 h-6 rounded-full flex items-center justify-center border border-white/20">0</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== PORTAL 1: CUSTOMER STOREFRONT ==================== -->
+    <div id="portal-store" class="flex-1 flex flex-col">
+        <!-- Hero -->
+        <section class="relative pt-7 pb-4 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto w-full">
+            <div class="relative overflow-hidden rounded-3xl bg-gradient-to-l from-[#1e1610] via-[#171920] to-[#111318] border border-amber-500/20 p-6 sm:p-8 shadow-2xl">
+                <div class="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6">
+                    <div class="text-center lg:text-right max-w-2xl">
+                        <span class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-extrabold mb-3">
+                            <i class="fa-solid fa-burger"></i> استكشف مكونات السندوتش 3D + تتبع طلبك بالـ GPS
+                        </span>
+                        <h2 class="text-2xl sm:text-4xl font-black text-white leading-tight mb-2">
+                            اطلب من <span class="text-transparent bg-clip-text bg-gradient-to-l from-amber-400 to-orange-500">مطاعم مركز قوص</span> وتابع الدليفري لحظة بلحظة!
+                        </h2>
+                        <p class="text-slate-300 text-sm sm:text-base leading-relaxed mb-4">
+                            اضغط على أي وجبة لاستعراض طبقاتها بصور 3D، أضفها للسلة، وتابع المندوب على خريطة GPS مع توثيق التسليم بالصورة والتحصيل الفوري.
+                        </p>
+                        <div class="flex flex-wrap items-center justify-center lg:justify-start gap-2.5">
+                            <button onclick="openLiveTrackingModal()" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg flex items-center gap-2 cursor-pointer transition">
+                                <i class="fa-solid fa-location-crosshairs"></i>
+                                <span>خريطة التتبع الحي GPS</span>
+                            </button>
+                            <a href="#qousRestaurantsSection" class="px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/15 text-white font-bold text-xs sm:text-sm border border-white/15 flex items-center gap-2 transition">
+                                <i class="fa-solid fa-store text-amber-400"></i>
+                                <span>دليل مطاعم قوص</span>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="perspective-container w-full max-w-xs">
+                        <div onclick="openIngredientModal('1')" class="card-3d rounded-3xl p-4 text-center relative cursor-pointer group">
+                            <div class="card-glare"></div>
+                            <span class="inline-block px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-extrabold mb-2 layer-z-20">
+                                👆 اضغط لرؤية البرجر من جوه 3D
+                            </span>
+                            <div class="w-24 h-24 mx-auto my-1 rounded-2xl overflow-hidden border-2 border-amber-500/40 shadow-xl layer-z-30 plate-float">
+                                <img src="/images/meals/burger.jpg" alt="برجر قوص الملكي" class="w-full h-full object-cover">
+                            </div>
+                            <h3 class="text-base font-black text-white layer-z-20 mt-2">برجر قوص الملكي دبل تشيز</h3>
+                            <p class="text-[11px] text-slate-400 mt-0.5 mb-3 layer-z-10">خبز بريوش + شيدر سايح + لحم مشوي + خس</p>
+                            <div class="inline-flex items-baseline gap-1 px-4 py-1 rounded-2xl price-badge-3d text-white font-black">
+                                <span class="text-lg">115</span>
+                                <span class="text-xs font-bold">ج.م</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Search & Filters -->
+        <section class="sticky top-20 z-30 bg-[#0b0d10]/90 backdrop-blur-lg py-3.5 px-4 sm:px-6 lg:px-8 border-b border-white/5">
+            <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                <div class="relative flex-1 max-w-md">
+                    <i class="fa-solid fa-magnifying-glass absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="searchInput" oninput="handleSearch(this.value)" placeholder="ابحث في المنيو (برجر، شاورما، كفتة...)" class="w-full bg-white/5 border border-white/10 focus:border-amber-500 rounded-2xl py-2.5 pr-10 pl-4 text-sm text-white placeholder-slate-400 outline-none">
+                </div>
+                <div id="categoryFilters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1 md:pb-0"></div>
+                <select id="sortSelect" onchange="renderMenu()" class="bg-[#161920] border border-white/10 text-slate-200 text-xs sm:text-sm rounded-xl px-3 py-2 outline-none focus:border-amber-500 cursor-pointer shrink-0">
+                    <option value="default">الأكثر طلباً</option>
+                    <option value="price-asc">السعر: من الأقل للأعلى</option>
+                    <option value="price-desc">السعر: من الأعلى للأقل</option>
+                </select>
+            </div>
+        </section>
+
+        <!-- 3D Menu Grid -->
+        <main id="menuSection" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="flex items-center justify-between mb-6">
+                <div>
+                    <h3 id="currentSectionTitle" class="text-xl sm:text-2xl font-black text-white">جميع الوجبات والسندوتشات</h3>
+                    <p class="text-xs text-slate-400 mt-0.5">اضغط على أي صنف لرؤية مكوناته الداخلية بصور 3D مجسمة وتخصيص طلبك</p>
+                </div>
+                <span id="itemsCountLabel" class="text-xs font-bold px-3 py-1.5 rounded-xl bg-white/5 text-slate-300 border border-white/10"></span>
+            </div>
+            <div id="menuGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 sm:gap-7"></div>
+        </main>
+
+        <!-- Qus Restaurants Directory -->
+        <section id="qousRestaurantsSection" class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 border-t border-white/10">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-extrabold mb-2">
+                        <i class="fa-solid fa-map-pin"></i> دليل مطاعم مركز قوص • محافظة قنا
+                    </span>
+                    <h3 class="text-2xl sm:text-3xl font-black text-white">أشهر المطاعم في مدينة قوص وقراها</h3>
+                </div>
+                <input type="text" oninput="renderQousRestaurants(this.value)" placeholder="ابحث باسم المطعم أو المنطقة..." class="w-full md:w-80 bg-white/5 border border-white/10 focus:border-amber-500 rounded-2xl py-2.5 px-4 text-xs sm:text-sm text-white placeholder-slate-400 outline-none">
+            </div>
+            <div id="qousRestaurantsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        </section>
+    </div>
+
+    <!-- ==================== PORTAL 2: DELIVERY RIDER PORTAL ==================== -->
+    <section id="portal-rider" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div class="bg-gradient-to-l from-emerald-950/90 to-[#141821] border border-emerald-500/30 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <span class="inline-block bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-xs font-bold px-3 py-1 rounded-full mb-2">تطبيق مندوب الدليفري • متصل بالسيرفر</span>
+                <h2 class="text-xl sm:text-2xl font-black text-white">إدارة التسليم وتصوير العميل وتحصيل المبالغ</h2>
+                <p class="text-slate-300 text-xs sm:text-sm mt-1">التقط صورة العميل عند الاستلام (تُرفع للسيرفر)، حدّث موقعك GPS، وسجّل المبلغ المحصّل.</p>
+            </div>
+            <select id="riderSelect" onchange="renderRiderPortal()" class="bg-[#0b0d10] text-white border border-white/15 rounded-xl px-4 py-2.5 text-sm font-bold"></select>
+        </div>
+
+        <div id="riderStatsBar" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+        <div id="riderOrdersList" class="grid grid-cols-1 lg:grid-cols-2 gap-5"></div>
+    </section>
+
+    <!-- ==================== PORTAL 3: ADMIN DASHBOARD ==================== -->
+    <section id="portal-admin" class="hidden flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+        <div class="bg-[#141821] border border-white/10 rounded-3xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+                <h2 class="text-xl sm:text-2xl font-black text-white">لوحة تحكم الإدارة والمحاسبة — مركز قوص</h2>
+                <p class="text-slate-400 text-xs sm:text-sm mt-0.5">متابعة تسليم الطلبات، صور توثيق العملاء، تحصيل المناديب، وتعديل أسعار المنيو لحظياً.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="refreshAdminData()" class="bg-white/10 hover:bg-white/15 text-white px-4 py-2 rounded-xl text-xs font-bold cursor-pointer"><i class="fa-solid fa-rotate ml-1"></i>تحديث</button>
+                <button onclick="exportAdminCsv()" class="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2 rounded-xl text-xs font-black cursor-pointer"><i class="fa-solid fa-download ml-1"></i>تصدير CSV</button>
+            </div>
+        </div>
+
+        <div id="adminKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-4"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-5 bg-[#141821] border border-white/10 rounded-3xl p-5 flex flex-col">
+                <h3 class="font-extrabold text-base text-white mb-3"><i class="fa-solid fa-chart-column text-amber-400 ml-1.5"></i>تحصيل المناديب (ج.م)</h3>
+                <div class="relative h-64 flex-1"><canvas id="riderCollectionChart"></canvas></div>
+            </div>
+            <div class="lg:col-span-7 bg-[#141821] border border-white/10 rounded-3xl p-5">
+                <h3 class="font-extrabold text-base text-white mb-3"><i class="fa-solid fa-wallet text-emerald-400 ml-1.5"></i>حسابات المناديب وتسوية العهدة</h3>
+                <div id="riderSettlementsTable" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <div class="bg-[#141821] border border-white/10 rounded-3xl p-5 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <h3 class="font-extrabold text-base sm:text-lg text-white"><i class="fa-solid fa-clipboard-check text-amber-400 ml-1.5"></i>سجل الطلبات وتوثيق التسليم والتحصيل</h3>
+                <select id="adminStatusFilter" onchange="renderAdminDashboard()" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-1.5 text-xs font-bold">
+                    <option value="all">كل الحالات</option>
+                    <option value="اتسلم">تم التسليم للعميل</option>
+                    <option value="جديد">جديد</option>
+                    <option value="في الطريق">في الطريق</option>
+                    <option value="لم يسلم">لم يتم التسليم</option>
+                </select>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-right text-xs sm:text-sm border-collapse">
+                    <thead>
+                        <tr class="bg-white/5 text-slate-300 border-b border-white/10">
+                            <th class="p-3">رقم الطلب</th>
+                            <th class="p-3">المطعم والعميل</th>
+                            <th class="p-3">المندوب</th>
+                            <th class="p-3">هل سلم؟</th>
+                            <th class="p-3">المطلوب</th>
+                            <th class="p-3">المحصّل</th>
+                            <th class="p-3">الفرق</th>
+                            <th class="p-3">صورة العميل</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminOrdersTbody" class="divide-y divide-white/5"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Menu Price Manager -->
+        <div class="bg-[#141821] border border-white/10 rounded-3xl p-5 space-y-4">
+            <h3 class="font-extrabold text-base sm:text-lg text-white"><i class="fa-solid fa-pen-to-square text-amber-400 ml-1.5"></i>إدارة منيو المطاعم والأسعار</h3>
+            <form onsubmit="handleAddMeal(event)" class="grid grid-cols-1 sm:grid-cols-5 gap-3 bg-white/5 p-4 rounded-2xl border border-white/10">
+                <select id="newMealRest" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs font-bold" required></select>
+                <input id="newMealName" type="text" placeholder="اسم الوجبة الجديدة" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs" required>
+                <select id="newMealCat" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs">
+                    <option value="sandwiches">سندوتشات وبرجر</option>
+                    <option value="grills">مشويات على الفحم</option>
+                    <option value="tajines">طواجن صعيدية</option>
+                    <option value="family">صواني عائلية</option>
+                    <option value="sides">مقبلات وعصائر</option>
+                </select>
+                <input id="newMealPrice" type="number" min="5" placeholder="السعر (ج.م)" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs" required>
+                <button type="submit" class="bg-amber-500 hover:bg-amber-400 text-black font-black rounded-xl px-4 py-2 text-xs cursor-pointer">+ إضافة للمنيو</button>
+            </form>
+            <div id="adminMenuEditor" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+        </div>
+    </section>
+
+    <!-- ==================== 3D INGREDIENT MODAL ==================== -->
+    <div id="ingredientModal" class="fixed inset-0 z-50 hidden items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-xl overflow-y-auto">
+        <div class="relative w-full max-w-5xl bg-gradient-to-b from-[#171b24] to-[#0e1117] border border-amber-500/35 rounded-3xl shadow-2xl overflow-hidden my-auto">
+            <div class="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-white/10 bg-[#12161f]">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-lg text-xl">
+                        <i class="fa-solid fa-burger"></i>
+                    </div>
+                    <div>
+                        <h3 id="modalDishName" class="text-lg sm:text-xl font-black text-white">اسم الوجبة</h3>
+                        <p class="text-xs text-slate-400">شاهد طبقات الوجبة الحقيقية من الداخل بصور 3D وخصص إضافاتك</p>
+                    </div>
+                </div>
+                <button onclick="closeIngredientModal()" class="w-10 h-10 rounded-2xl bg-white/5 hover:bg-red-500/20 hover:text-red-400 text-slate-300 flex items-center justify-center cursor-pointer"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-12">
+                <div class="lg:col-span-7 food-stage-bg relative min-h-[420px] flex flex-col items-center justify-between p-4 sm:p-6 overflow-hidden select-none border-b lg:border-b-0 lg:border-l border-white/10">
+                    <div class="w-full flex items-center justify-between gap-2 z-30">
+                        <div class="inline-flex rounded-xl bg-black/60 p-1 border border-white/10">
+                            <button id="btnModeExploded" onclick="setExplodeLevel(100)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-amber-500 text-black cursor-pointer">تفكيك الطبقات 3D</button>
+                            <button id="btnModeAssembled" onclick="setExplodeLevel(0)" class="px-3 py-1.5 rounded-lg text-xs font-extrabold text-slate-300 cursor-pointer">تجميع السندوتش</button>
+                        </div>
+                        <span id="modalCaloriesBadge" class="text-[11px] font-bold px-3 py-1.5 rounded-xl bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"></span>
+                    </div>
+                    <div class="relative w-full flex-1 flex items-center justify-center my-2 perspective-container">
+                        <div id="foodLayersCanvas" class="relative w-full max-w-[440px] h-[320px] flex items-center justify-center"></div>
+                        <div class="stage-floor-shadow w-64 h-16 absolute bottom-2 pointer-events-none"></div>
+                    </div>
+                    <div class="w-full max-w-md z-30 bg-black/65 border border-white/10 rounded-2xl px-4 py-3">
+                        <div class="flex justify-between text-[11px] font-bold mb-1.5">
+                            <span class="text-slate-300">تفكيك الطبقات:</span>
+                            <span id="explodePercentLabel" class="text-amber-400 font-black">مفكك 100%</span>
+                        </div>
+                        <input type="range" id="explodeSlider" min="0" max="100" value="100" oninput="handleExplodeSlider(this.value)" class="w-full accent-amber-500 h-2 bg-white/15 rounded-lg cursor-pointer">
+                    </div>
+                </div>
+                <div class="lg:col-span-5 p-4 sm:p-6 flex flex-col justify-between bg-[#12161f] max-h-[620px] overflow-y-auto">
+                    <div class="space-y-4">
+                        <div>
+                            <h4 class="text-xs font-black text-amber-400 mb-2">المكونات داخل الوجبة:</h4>
+                            <div id="modalIngredientsList" class="space-y-2"></div>
+                        </div>
+                        <div>
+                            <h4 class="text-xs font-black text-emerald-400 mb-2">إضافات لذيذة (تظهر على المجسم 3D):</h4>
+                            <div id="modalExtrasList" class="space-y-2"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button id="sizeRegularBtn" onclick="selectModalSize('regular')" class="p-3 rounded-2xl border text-right cursor-pointer flex justify-between items-center">
+                                <span class="text-xs font-black">حجم عادي</span>
+                                <span id="regularPriceTag" class="text-sm font-black text-amber-400">0 ج.م</span>
+                            </button>
+                            <button id="sizeJumboBtn" onclick="selectModalSize('jumbo')" class="p-3 rounded-2xl border text-right cursor-pointer flex justify-between items-center">
+                                <span class="text-xs font-black">جامبو 🔥</span>
+                                <span id="jumboPriceTag" class="text-sm font-black text-amber-400">0 ج.م</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-4">
+                        <div>
+                            <span class="block text-[11px] text-slate-400">الإجمالي</span>
+                            <span id="modalFinalPrice" class="text-2xl font-black text-white">0</span> <span class="text-xs text-amber-400 font-bold">ج.م</span>
+                        </div>
+                        <button onclick="addModalDishToCart()" class="flex-1 py-3 rounded-2xl bg-gradient-to-l from-amber-500 to-orange-600 text-white font-black text-sm shadow-lg cursor-pointer">أضف للسلة</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== CART DRAWER ==================== -->
+    <div id="cartOverlay" onclick="toggleCartDrawer()" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 hidden"></div>
+    <aside id="cartDrawer" class="fixed top-0 left-0 h-full w-full max-w-md bg-[#12151c] border-r border-white/10 z-50 transform -translate-x-full transition-transform duration-300 flex flex-col shadow-2xl">
+        <div class="p-5 border-b border-white/10 flex items-center justify-between bg-[#161a23]">
+            <h3 class="text-lg font-black text-white"><i class="fa-solid fa-basket-shopping text-amber-400 ml-2"></i>سلة طلباتك</h3>
+            <button onclick="toggleCartDrawer()" class="w-9 h-9 rounded-xl bg-white/5 text-slate-300 cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div id="cartItemsContainer" class="flex-1 overflow-y-auto p-5 space-y-3"></div>
+        <div class="p-5 border-t border-white/10 bg-[#161a23] space-y-4">
+            <div class="space-y-1.5 text-sm">
+                <div class="flex justify-between text-slate-400"><span>المجموع الفرعي</span><span id="cartSubtotal">0 ج.م</span></div>
+                <div class="flex justify-between text-slate-400"><span>التوصيل داخل قوص</span><span id="cartDelivery">20 ج.م</span></div>
+                <div class="flex justify-between text-lg font-black text-white pt-2 border-t border-white/10"><span>الإجمالي النهائي</span><span id="cartGrandTotal" class="text-amber-400">0 ج.م</span></div>
+            </div>
+            <button id="checkoutBtn" onclick="openCheckoutModal()" disabled class="w-full py-3.5 rounded-2xl bg-gradient-to-l from-amber-500 to-orange-600 disabled:opacity-40 text-white font-black text-base cursor-pointer">تأكيد الطلب الآن</button>
+        </div>
+    </aside>
+
+    <!-- ==================== CHECKOUT MODAL ==================== -->
+    <div id="checkoutModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
+        <div class="bg-[#161a23] border border-white/10 rounded-3xl max-w-md w-full p-6 shadow-2xl my-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-xl font-black text-white"><i class="fa-solid fa-location-dot text-amber-400 ml-2"></i>إتمام الطلب وتحديد GPS</h3>
+                <button onclick="closeCheckoutModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form onsubmit="submitOrder(event)" class="space-y-3.5">
+                <input id="checkoutName" type="text" required placeholder="الاسم بالكامل" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-amber-500">
+                <input id="checkoutPhone" type="tel" required placeholder="رقم الموبايل (010xxxxxxxx)" class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-amber-500">
+                <div class="grid grid-cols-2 gap-2">
+                    <select id="checkoutZone" onchange="updateCartUI()" class="bg-[#0b0d10] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-bold"></select>
+                    <select id="checkoutRider" class="bg-[#0b0d10] border border-white/15 rounded-xl px-3 py-2 text-xs text-white font-bold"></select>
+                </div>
+                <div class="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-sky-300">موقع التوصيل (GPS)</span>
+                        <button type="button" onclick="detectCustomerGPS()" id="btnDetectGPS" class="px-3 py-1 rounded-xl bg-sky-500 text-slate-950 font-black text-[11px] cursor-pointer">تحديد موقعي الحالي</button>
+                    </div>
+                    <p id="gpsStatusText" class="text-[11px] text-slate-300">الموقع الافتراضي: قوص - بجوار محطة القطار</p>
+                </div>
+                <textarea id="checkoutCustomerAddress" required rows="2" placeholder="العنوان بالتفصيل في قوص..." class="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-amber-500"></textarea>
+                <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 flex justify-between items-center">
+                    <span class="text-xs text-amber-200 font-bold">المطلوب عند الاستلام:</span>
+                    <span id="modalTotalAmount" class="text-lg font-black text-amber-400">0 ج.م</span>
+                </div>
+                <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-l from-emerald-500 to-green-600 text-white font-black text-sm shadow-lg cursor-pointer">تأكيد وإرسال الطلب للسيرفر</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== LIVE GPS TRACKING MODAL ==================== -->
+    <div id="liveTrackingModal" class="fixed inset-0 z-50 hidden items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-xl overflow-y-auto">
+        <div class="relative w-full max-w-4xl bg-gradient-to-b from-[#171c26] to-[#0d1017] border border-emerald-500/35 rounded-3xl shadow-2xl overflow-hidden my-auto">
+            <div class="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-white/10 bg-[#12161f]">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-emerald-500 text-black flex items-center justify-center text-xl"><i class="fa-solid fa-motorcycle"></i></div>
+                    <div>
+                        <h3 class="text-base sm:text-xl font-black text-white">تتبع الطلب والدليفري مباشر GPS <span id="trackingOrderIdBadge" class="text-amber-400 text-sm"></span></h3>
+                        <p class="text-xs text-slate-400">مركز قوص • محافظة قنا</p>
+                    </div>
+                </div>
+                <button onclick="closeLiveTrackingModal()" class="w-10 h-10 rounded-2xl bg-white/5 text-slate-300 cursor-pointer"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-4 sm:p-6 space-y-4">
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="focusMapPoint('driver')" class="px-3 py-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 text-xs font-extrabold cursor-pointer">موقع الدليفري الآن</button>
+                    <button onclick="focusMapPoint('restaurant')" class="px-3 py-1.5 rounded-xl bg-orange-500/15 text-orange-300 border border-orange-500/30 text-xs font-extrabold cursor-pointer">المطعم</button>
+                    <button onclick="focusMapPoint('customer')" class="px-3 py-1.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-extrabold cursor-pointer">العميل</button>
+                    <button onclick="fitAllGPSMarkers()" class="px-3 py-1.5 rounded-xl bg-white/10 text-slate-200 text-xs font-bold cursor-pointer">عرض المسار بالكامل</button>
+                </div>
+                <div class="relative rounded-2xl overflow-hidden border border-white/15">
+                    <div id="gpsTrackingMap"></div>
+                    <div class="absolute bottom-3 right-3 z-[500] bg-[#0f131b]/95 border border-amber-500/40 rounded-2xl px-4 py-2.5 flex items-center gap-4 text-xs">
+                        <div><span class="block text-[10px] text-slate-400">الوقت المتبقي</span><strong id="trackingEtaText" class="text-amber-400 font-black">7 دقائق</strong></div>
+                        <div><span class="block text-[10px] text-slate-400">المسافة</span><strong id="trackingDistanceText" class="text-emerald-400 font-black">1.2 كم</strong></div>
+                        <div><span class="block text-[10px] text-slate-400">الحالة</span><strong id="trackingDriverStatus" class="text-white font-black">يتحرك نحو العميل</strong></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== AUTH & PHOTO MODALS ==================== -->
+    <div id="authModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+        <form onsubmit="submitAuth(event)" class="bg-[#161a23] border border-white/15 rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h4 id="authModalTitle" class="font-black text-base text-white">تسجيل الدخول</h4>
+                <button type="button" onclick="closeAuthModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p id="authModalHint" class="text-xs text-amber-300 bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20"></p>
+            <input id="authPassInput" type="password" placeholder="أدخل كلمة المرور..." class="w-full bg-white/5 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white outline-none focus:border-amber-500" required>
+            <p id="authErrorMsg" class="hidden text-xs text-rose-400 font-bold"></p>
+            <button type="submit" class="w-full bg-amber-500 hover:bg-amber-400 text-black font-black py-2.5 rounded-xl text-sm cursor-pointer">دخول</button>
+        </form>
+    </div>
+
+    <div id="photoModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+        <div class="bg-[#161a23] border border-white/15 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl">
+            <div class="p-4 border-b border-white/10 flex items-center justify-between">
+                <h4 id="photoModalTitle" class="font-black text-sm text-white">صورة توثيق تسليم العميل</h4>
+                <button onclick="closePhotoModal()" class="text-slate-400 hover:text-white cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 bg-black/40 flex justify-center"><img id="photoModalImg" src="" alt="توثيق العميل" class="max-h-[65vh] rounded-2xl object-contain"></div>
+            <div id="photoModalMeta" class="p-4 text-xs text-slate-300"></div>
+        </div>
+    </div>
+
+    <div id="toastNotification" class="fixed bottom-5 right-5 z-50 transform translate-y-24 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-[#1e232e] border border-amber-500/40 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+            <div class="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center"><i class="fa-solid fa-check"></i></div>
+            <div><p id="toastTitle" class="text-xs font-bold text-white"></p><p id="toastSub" class="text-[11px] text-amber-400 font-semibold"></p></div>
+        </div>
+    </div>
+
+    <script>
+        const categories = [
+            { id: 'all', name: 'الكل', icon: 'fa-border-all' },
+            { id: 'sandwiches', name: 'سندوتشات وبرجر', icon: 'fa-burger' },
+            { id: 'grills', name: 'مشويات على الفحم', icon: 'fa-fire' },
+            { id: 'tajines', name: 'طواجن صعيدية', icon: 'fa-bowl-food' },
+            { id: 'family', name: 'صواني عائلية', icon: 'fa-users' },
+            { id: 'sides', name: 'مقبلات وعصائر', icon: 'fa-glass-water' }
+        ];
+
+        const ZONES = [
+            { name: 'مدينة قوص (المركز)', fee: 20 },
+            { name: 'الكراتية / الكلالسة', fee: 25 },
+            { name: 'المسيد', fee: 25 },
+            { name: 'شنهور / خزام', fee: 30 },
+            { name: 'حجازة', fee: 35 }
+        ];
+
+        const RIDERS = [
+            { id: 'r1', name: 'كابتن محمود القوصي', area: 'مدينة قوص' },
+            { id: 'r2', name: 'كابتن مصطفى علي', area: 'الكلالسة والمسيد' },
+            { id: 'r3', name: 'كابتن كريم حسن', area: 'شنهور وحجازة' }
+        ];
+
+        const foodArt3D = {
+            bunTop: `<svg viewBox="0 0 280 95" class="w-full h-full drop-shadow-[0_14px_14px_rgba(0,0,0,0.65)]"><path d="M22,74 C22,22 72,8 140,8 C208,8 258,22 258,74 C258,84 225,88 140,88 C55,88 22,84 22,74 Z" fill="#f59e0b"/><ellipse cx="115" cy="27" rx="52" ry="11" fill="#fef3c7" opacity="0.4"/><g fill="#fef9c3"><ellipse cx="95" cy="30" rx="5" ry="2.4"/><ellipse cx="132" cy="22" rx="5" ry="2.4"/><ellipse cx="168" cy="28" rx="5" ry="2.4"/><ellipse cx="114" cy="42" rx="5" ry="2.4"/><ellipse cx="152" cy="40" rx="5" ry="2.4"/></g></svg>`,
+            sauce: `<svg viewBox="0 0 280 65" class="w-full h-full"><path d="M48,30 C75,14 205,14 232,30 C248,40 230,52 205,46 C185,56 170,54 135,44 C112,58 95,53 52,44 C36,46 34,38 48,30 Z" fill="#fb923c"/></svg>`,
+            cheese: `<svg viewBox="0 0 280 78" class="w-full h-full"><path d="M35,28 L140,10 L245,28 L254,44 C238,42 232,54 226,66 C216,66 210,52 180,60 C170,72 158,72 150,56 C130,44 120,58 110,70 C98,68 90,54 60,52 C50,62 36,56 28,42 Z" fill="#facc15"/></svg>`,
+            patty: `<svg viewBox="0 0 280 82" class="w-full h-full"><path d="M26,38 C26,58 68,72 140,72 C212,72 254,58 254,38 L254,50 C254,70 212,80 140,80 C68,80 26,70 26,50 Z" fill="#451a03"/><ellipse cx="140" cy="38" rx="114" ry="26" fill="#7c2d12"/></svg>`,
+            lettuce: `<svg viewBox="0 0 280 72" class="w-full h-full"><path d="M22,38 C16,24 38,16 56,22 C70,10 96,12 112,20 C128,8 156,8 172,20 C190,10 216,12 228,24 C248,18 266,28 258,42 C264,54 242,64 222,56 C206,66 180,64 166,54 C148,66 122,66 108,54 C90,64 64,64 50,54 C30,60 14,50 22,38 Z" fill="#4ade80"/></svg>`,
+            tomato: `<svg viewBox="0 0 280 68" class="w-full h-full"><ellipse cx="102" cy="36" rx="64" ry="18" fill="#dc2626"/><ellipse cx="182" cy="40" rx="64" ry="18" fill="#ef4444"/></svg>`,
+            pickles: `<svg viewBox="0 0 280 62" class="w-full h-full"><ellipse cx="92" cy="30" rx="42" ry="13" fill="#84cc16"/><ellipse cx="188" cy="32" rx="42" ry="13" fill="#84cc16"/><ellipse cx="140" cy="36" rx="38" ry="12" fill="#a3e635"/></svg>`,
+            bunBottom: `<svg viewBox="0 0 280 72" class="w-full h-full"><path d="M28,28 L252,28 L246,52 C242,64 205,68 140,68 C75,68 38,64 34,52 Z" fill="#d97706"/><ellipse cx="140" cy="28" rx="112" ry="18" fill="#fef3c7"/></svg>`,
+            grillSkewer: `<svg viewBox="0 0 280 78" class="w-full h-full"><line x1="16" y1="40" x2="264" y2="40" stroke="#cbd5e1" stroke-width="4"/><rect x="46" y="20" width="42" height="38" rx="14" fill="#7c2d12"/><rect x="96" y="18" width="44" height="42" rx="15" fill="#7c2d12"/><rect x="148" y="18" width="44" height="42" rx="15" fill="#7c2d12"/><rect x="200" y="21" width="38" height="36" rx="13" fill="#7c2d12"/></svg>`,
+            goldenRice: `<svg viewBox="0 0 280 78" class="w-full h-full"><path d="M26,48 C34,14 95,10 140,10 C185,10 246,14 254,48 C254,66 205,72 140,72 C75,72 26,66 26,48 Z" fill="#eab308"/></svg>`,
+            clayTajine: `<svg viewBox="0 0 280 80" class="w-full h-full"><path d="M32,26 L248,26 L234,62 C228,72 190,76 140,76 C90,76 52,72 46,62 Z" fill="#7c2d12"/><ellipse cx="140" cy="26" rx="108" ry="16" fill="#9a3412" stroke="#fdba74" stroke-width="2.5"/></svg>`,
+            flatBread: `<svg viewBox="0 0 280 68" class="w-full h-full"><ellipse cx="140" cy="33" rx="116" ry="21" fill="#d97706"/></svg>`
+        };
+
+        let restaurants = [];
+        let menuItems = [];
+        let orders = [];
+        let activeCategory = 'all';
+        let searchQuery = '';
+        let cart = [];
+        let driverPass = '';
+        let adminPass = '';
+        let pendingAuthRole = null;
+        let currentModalDish = null;
+        let currentModalSize = 'regular';
+        let explodePercent = 100;
+        let removedLayerIds = new Set();
+        let selectedExtraIds = new Set();
+        let highlightedLayerIndex = -1;
+        let collectionChartInstance = null;
+
+        try {
+            driverPass = sessionStorage.getItem('qus_driver_pass') || '';
+            adminPass = sessionStorage.getItem('qus_admin_pass') || '';
+        } catch (e) {}
+
+        async function apiFetch(url, opts = {}) {
+            const res = await fetch(url, opts);
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'خطأ في الاتصال بالسيرفر');
+            return data;
+        }
+
+        async function loadData() {
+            restaurants = await apiFetch('/api/restaurants');
+            menuItems = [];
+            restaurants.forEach(r => {
+                (r.menu || []).forEach(m => {
+                    menuItems.push({ ...m, restId: r.id, restName: r.name });
+                });
+            });
+            document.getElementById('newMealRest').innerHTML = restaurants.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+            renderCategories();
+            renderMenu();
+            renderQousRestaurants();
+        }
+
+        function renderCategories() {
+            document.getElementById('categoryFilters').innerHTML = categories.map(cat => `
+                <button onclick="setCategory('${cat.id}')" class="flex items-center gap-2 px-4 py-2 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition cursor-pointer ${activeCategory === cat.id ? 'bg-gradient-to-l from-amber-500 to-orange-600 text-white shadow-lg' : 'bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10'}">
+                    <i class="fa-solid ${cat.icon}"></i><span>${cat.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function setCategory(id) {
+            activeCategory = id;
+            const c = categories.find(x => x.id === id);
+            document.getElementById('currentSectionTitle').textContent = id === 'all' ? 'جميع الوجبات والسندوتشات' : c.name;
+            renderCategories();
+            renderMenu();
+        }
+
+        function handleSearch(val) { searchQuery = val.trim().toLowerCase(); renderMenu(); }
+
+        function renderMenu() {
+            const sortBy = document.getElementById('sortSelect').value;
+            let filtered = menuItems.filter(item => {
+                const matchCat = activeCategory === 'all' || item.category === activeCategory;
+                const matchSearch = !searchQuery || item.name.toLowerCase().includes(searchQuery) || (item.description || '').toLowerCase().includes(searchQuery);
+                return matchCat && matchSearch;
+            });
+            if (sortBy === 'price-asc') filtered.sort((a, b) => a.price - b.price);
+            else if (sortBy === 'price-desc') filtered.sort((a, b) => b.price - a.price);
+
+            document.getElementById('itemsCountLabel').textContent = `${filtered.length} صنف متاح`;
+            document.getElementById('menuGrid').innerHTML = filtered.map(item => `
+                <div class="perspective-container h-full">
+                    <article onclick="openIngredientModal('${item.id}')" class="card-3d rounded-3xl p-4 sm:p-5 flex flex-col justify-between h-full relative group select-none cursor-pointer" onmousemove="handle3DTilt(event, this)" onmouseleave="reset3DTilt(this)">
+                        <div class="card-glare"></div>
+                        <div>
+                            <div class="relative mb-4">
+                                ${item.badge ? `<span class="absolute top-3 right-3 z-20 px-3 py-1 rounded-full bg-black/75 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold layer-z-20">${item.badge}</span>` : ''}
+                                <span class="absolute top-3 left-3 z-20 px-2.5 py-1 rounded-full bg-amber-500 text-black text-[10px] font-black shadow-lg layer-z-30"><i class="fa-solid fa-burger ml-1"></i>3D</span>
+                                <div class="w-full h-44 rounded-2xl overflow-hidden bg-[#0e1015] border border-white/10 relative layer-z-20 plate-float shadow-xl">
+                                    <img src="${item.image || '/images/meals/grill.jpg'}" alt="${item.name}" class="w-full h-full object-cover">
+                                </div>
+                                <div class="absolute -bottom-3 left-3 z-30 price-badge-3d px-4 py-1.5 rounded-2xl flex items-baseline gap-1 text-white">
+                                    <span class="text-xl font-black">${item.price}</span><span class="text-xs font-extrabold">ج.م</span>
+                                </div>
+                            </div>
+                            <div class="pt-2 layer-z-10">
+                                <span class="text-[11px] font-bold text-amber-400/90">${item.restName}</span>
+                                <h4 class="text-lg font-black text-white mt-0.5 mb-1.5">${item.name}</h4>
+                                <p class="text-xs text-slate-400 line-clamp-2 mb-4">${item.description || ''}</p>
+                            </div>
+                        </div>
+                        <div class="pt-2 border-t border-white/5 flex items-center gap-2 layer-z-30">
+                            ${(item.layers && item.layers.length) ? `<button onclick="event.stopPropagation(); openIngredientModal('${item.id}')" class="py-2.5 px-3 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-xs cursor-pointer">شوف من جوه 3D</button>` : ''}
+                            <button onclick="event.stopPropagation(); addToCart('${item.id}')" class="flex-1 py-2.5 px-3 rounded-xl bg-white/10 hover:bg-amber-500 hover:text-black text-white font-bold text-xs sm:text-sm border border-white/10 transition cursor-pointer">أضف للسلة</button>
+                        </div>
+                    </article>
+                </div>
+            `).join('');
+        }
+
+        function renderQousRestaurants(filterText = '') {
+            const q = filterText.trim().toLowerCase();
+            const list = restaurants.filter(r => r.name.toLowerCase().includes(q) || (r.address || '').toLowerCase().includes(q));
+            document.getElementById('qousRestaurantsGrid').innerHTML = list.map(rest => `
+                <div class="rounded-3xl p-5 bg-[#141821] border ${rest.featured ? 'border-amber-500/50' : 'border-white/10'} flex flex-col justify-between">
+                    <div>
+                        <div class="flex justify-between mb-3">
+                            <span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ${rest.featured ? 'bg-amber-500 text-black' : 'bg-white/10 text-amber-300'}">${rest.badge || 'مركز قوص'}</span>
+                            <span class="px-2.5 py-1 rounded-xl bg-emerald-500/15 text-emerald-400 text-xs font-black">★ ${rest.rating || '4.5'}</span>
+                        </div>
+                        <h4 class="text-lg font-black text-white mb-1">${rest.name}</h4>
+                        <p class="text-xs font-bold text-amber-400/90 mb-2">${rest.specialty || ''}</p>
+                        <p class="text-xs text-slate-300"><i class="fa-solid fa-location-dot text-orange-400 ml-1"></i>${rest.address}</p>
+                        <p class="text-xs text-slate-400 mt-1"><i class="fa-solid fa-clock text-sky-400 ml-1"></i>${rest.hours || ''}</p>
+                    </div>
+                    <div class="mt-4 pt-3 border-t border-white/10 flex items-center gap-2">
+                        <button onclick="viewRestaurantOnGPS('${rest.id}')" class="px-3 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold text-xs cursor-pointer"><i class="fa-solid fa-map-location-dot ml-1"></i>GPS</button>
+                        ${rest.phone ? `<a href="tel:${rest.phone}" class="flex-1 py-2 rounded-xl bg-white/10 text-white font-bold text-xs text-center border border-white/10">${rest.phone}</a>` : ''}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function handle3DTilt(e, card) {
+            const rect = card.getBoundingClientRect();
+            const rotateX = ((e.clientY - rect.top - rect.height / 2) / (rect.height / 2)) * -10;
+            const rotateY = ((e.clientX - rect.left - rect.width / 2) / (rect.width / 2)) * 10;
+            card.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.02, 1.02, 1.02)`;
+        }
+        function reset3DTilt(card) { card.style.transform = 'rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)'; }
+
+        // ==================== 3D LAYER MODAL ====================
+        function openIngredientModal(itemId) {
+            const dish = menuItems.find(i => String(i.id) === String(itemId));
+            if (!dish) return;
+            if (!dish.layers || !dish.layers.length) { addToCart(dish.id); return; }
+
+            currentModalDish = dish;
+            currentModalSize = 'regular';
+            explodePercent = 100;
+            removedLayerIds = new Set();
+            selectedExtraIds = new Set();
+            highlightedLayerIndex = -1;
+
+            document.getElementById('modalDishName').textContent = dish.name;
+            document.getElementById('modalCaloriesBadge').innerHTML = `<i class="fa-solid fa-fire"></i> ${dish.calories || '650 سعرة'}`;
+            document.getElementById('explodeSlider').value = 100;
+            document.getElementById('explodePercentLabel').textContent = 'مفكك 100%';
+
+            render3DFoodStack();
+            renderModalIngredientsList();
+            renderModalExtrasList();
+            selectModalSize('regular');
+            document.getElementById('ingredientModal').classList.replace('hidden', 'flex');
+        }
+        function closeIngredientModal() { document.getElementById('ingredientModal').classList.replace('flex', 'hidden'); currentModalDish = null; }
+        function setExplodeLevel(val) { explodePercent = Number(val); document.getElementById('explodeSlider').value = explodePercent; document.getElementById('explodePercentLabel').textContent = explodePercent === 0 ? 'سندوتش مُجمّع' : `مفكك ${explodePercent}%`; positionFoodLayers(); }
+        function handleExplodeSlider(val) { setExplodeLevel(val); }
+
+        function getActiveVisualLayers() {
+            if (!currentModalDish) return [];
+            const base = currentModalDish.layers.filter(l => !removedLayerIds.has(l.id));
+            const ex = (currentModalDish.extras || []).filter(e => selectedExtraIds.has(e.id)).map(e => ({ id: e.id, name: e.name + ' (إضافة)', weight: '+' + e.price + ' ج.م', art: e.art, isExtra: true }));
+            return ex.length && base.length > 1 ? [base[0], ...ex, ...base.slice(1)] : [...ex, ...base];
+        }
+
+        function render3DFoodStack() {
+            const canvas = document.getElementById('foodLayersCanvas');
+            const layers = getActiveVisualLayers();
+            canvas.innerHTML = layers.map((layer, idx) => `
+                <div id="food-layer-node-${idx}" onclick="highlightedLayerIndex=${idx}; positionFoodLayers()" style="z-index:${(layers.length - idx) * 10}" class="food-layer-node absolute w-48 sm:w-56 h-20 flex items-center justify-center cursor-pointer">
+                    <div class="w-full h-full layer-floating">${foodArt3D[layer.art] || foodArt3D.patty}</div>
+                    <div id="food-callout-${idx}" class="flex items-center gap-1.5 absolute ${idx % 2 === 0 ? 'left-[92%]' : 'right-[92%] flex-row-reverse'} bg-[#141822]/95 border border-amber-500/45 px-2.5 py-1 rounded-xl whitespace-nowrap pointer-events-none">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <span class="text-[10px] font-black text-white">${layer.name}</span>
+                    </div>
+                </div>
+            `).join('');
+            positionFoodLayers();
+        }
+
+        function positionFoodLayers() {
+            const layers = getActiveVisualLayers();
+            const total = layers.length;
+            if (!total) return;
+            const spacing = 16 + (explodePercent / 100) * (Math.min(42, 260 / total) - 16);
+            const center = (total - 1) / 2;
+            layers.forEach((_, i) => {
+                const node = document.getElementById(`food-layer-node-${i}`);
+                const call = document.getElementById(`food-callout-${i}`);
+                if (node) node.style.transform = `translateY(${(i - center) * spacing}px) scale(${highlightedLayerIndex === i ? 1.12 : 1})`;
+                if (call) call.style.opacity = explodePercent > 30 || highlightedLayerIndex === i ? '1' : '0';
+            });
+        }
+
+        function renderModalIngredientsList() {
+            document.getElementById('modalIngredientsList').innerHTML = currentModalDish.layers.map(l => {
+                const rem = removedLayerIds.has(l.id);
+                return `<div class="p-2 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2 ${rem ? 'opacity-50' : ''}">
+                    <span class="text-xs font-bold ${rem ? 'line-through' : ''}">${l.name}</span>
+                    ${l.removable ? `<button onclick="removedLayerIds.has('${l.id}') ? removedLayerIds.delete('${l.id}') : removedLayerIds.add('${l.id}'); renderModalIngredientsList(); render3DFoodStack()" class="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-bold cursor-pointer">${rem ? 'إرجاع' : 'بدون'}</button>` : '<span class="text-[10px] text-amber-400">أساسي</span>'}
+                </div>`;
+            }).join('');
+        }
+
+        function renderModalExtrasList() {
+            const ex = currentModalDish.extras || [];
+            document.getElementById('modalExtrasList').innerHTML = ex.length ? ex.map(e => `
+                <button onclick="selectedExtraIds.has('${e.id}') ? selectedExtraIds.delete('${e.id}') : selectedExtraIds.add('${e.id}'); renderModalExtrasList(); render3DFoodStack(); updateModalCalculatedPrice()" class="w-full p-2.5 rounded-xl border text-right flex justify-between text-xs cursor-pointer ${selectedExtraIds.has(e.id) ? 'bg-emerald-500/15 border-emerald-400' : 'bg-white/5 border-white/10'}">
+                    <span class="font-bold">${e.name}</span><span class="text-emerald-400 font-black">+${e.price} ج.م</span>
+                </button>
+            `).join('') : '<p class="text-xs text-slate-500">لا توجد إضافات</p>';
+        }
+
+        function selectModalSize(size) {
+            currentModalSize = size;
+            const reg = currentModalDish.price;
+            const jumbo = Math.round((reg * 1.35) / 5) * 5;
+            document.getElementById('regularPriceTag').textContent = `${reg} ج.م`;
+            document.getElementById('jumboPriceTag').textContent = `${jumbo} ج.م`;
+            document.getElementById('sizeRegularBtn').className = `p-3 rounded-2xl border text-right cursor-pointer flex justify-between items-center ${size === 'regular' ? 'border-amber-500 bg-amber-500/15' : 'border-white/10 bg-white/5'}`;
+            document.getElementById('sizeJumboBtn').className = `p-3 rounded-2xl border text-right cursor-pointer flex justify-between items-center ${size === 'jumbo' ? 'border-amber-500 bg-amber-500/15' : 'border-white/10 bg-white/5'}`;
+            updateModalCalculatedPrice();
+        }
+
+        function updateModalCalculatedPrice() {
+            const base = currentModalSize === 'jumbo' ? Math.round((currentModalDish.price * 1.35) / 5) * 5 : currentModalDish.price;
+            let ex = 0;
+            (currentModalDish.extras || []).forEach(e => { if (selectedExtraIds.has(e.id)) ex += e.price; });
+            document.getElementById('modalFinalPrice').textContent = base + ex;
+        }
+
+        function addModalDishToCart() {
+            const price = Number(document.getElementById('modalFinalPrice').textContent);
+            const title = currentModalSize === 'jumbo' ? `${currentModalDish.name} (جامبو)` : currentModalDish.name;
+            addToCart(currentModalDish.id, title, price);
+            closeIngredientModal();
+        }
+
+        // ==================== CART & ORDER SUBMISSION ====================
+        function addToCart(itemId, customName = null, customPrice = null) {
+            const item = menuItems.find(i => String(i.id) === String(itemId));
+            if (!item) return;
+            if (cart.length && cart[0].restId !== item.restId) {
+                showToast('تنبيه', 'أكمل طلب المطعم الحالي أولاً أو أفرغ السلة');
+                return;
+            }
+            const name = customName || item.name;
+            const price = customPrice || item.price;
+            const key = `${item.id}_${name}`;
+            const ex = cart.find(c => c.cartKey === key);
+            if (ex) ex.qty += 1; else cart.push({ ...item, cartKey: key, name, price, qty: 1 });
+            updateCartUI();
+            showToast('تمت الإضافة للسلة', `${name} (${price} ج.م)`);
+        }
+
+        function updateQuantity(key, delta) {
+            const idx = cart.findIndex(c => c.cartKey === key);
+            if (idx === -1) return;
+            cart[idx].qty += delta;
+            if (cart[idx].qty <= 0) cart.splice(idx, 1);
+            updateCartUI();
+        }
+
+        function updateCartUI() {
+            const totalItems = cart.reduce((s, x) => s + x.qty, 0);
+            const sub = cart.reduce((s, x) => s + x.price * x.qty, 0);
+            const zoneName = document.getElementById('checkoutZone')?.value;
+            const zoneObj = ZONES.find(z => z.name === zoneName) || ZONES[0];
+            const fee = sub > 0 ? zoneObj.fee : 0;
+            document.getElementById('cartCountBadge').textContent = totalItems;
+            document.getElementById('headerTotalPrice').textContent = `${sub} ج.م`;
+            document.getElementById('cartSubtotal').textContent = `${sub} ج.م`;
+            document.getElementById('cartDelivery').textContent = `${fee} ج.م`;
+            document.getElementById('cartGrandTotal').textContent = `${sub + fee} ج.م`;
+            document.getElementById('modalTotalAmount').textContent = `${sub + fee} ج.م`;
+            document.getElementById('checkoutBtn').disabled = !cart.length;
+
+            document.getElementById('cartItemsContainer').innerHTML = cart.length ? cart.map(item => `
+                <div class="flex items-center gap-3 bg-white/5 border border-white/10 rounded-2xl p-3">
+                    <img src="${item.image || '/images/meals/grill.jpg'}" class="w-14 h-14 rounded-xl object-cover">
+                    <div class="flex-1 min-w-0">
+                        <h5 class="text-xs font-bold text-white truncate">${item.name}</h5>
+                        <p class="text-xs text-amber-400 font-extrabold">${item.price * item.qty} ج.م</p>
+                        <div class="flex items-center gap-2 mt-1.5">
+                            <button onclick="updateQuantity('${item.cartKey}', -1)" class="w-6 h-6 rounded bg-white/10 text-xs cursor-pointer">-</button>
+                            <span class="text-xs font-black">${item.qty}</span>
+                            <button onclick="updateQuantity('${item.cartKey}', 1)" class="w-6 h-6 rounded bg-white/10 text-xs cursor-pointer">+</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('') : '<p class="text-center text-slate-400 text-sm py-12">السلة فارغة حالياً</p>';
+        }
+
+        function toggleCartDrawer() {
+            const d = document.getElementById('cartDrawer'), o = document.getElementById('cartOverlay');
+            const open = !d.classList.contains('-translate-x-full');
+            d.classList.toggle('-translate-x-full', open);
+            o.classList.toggle('hidden', open);
+        }
+        function openCheckoutModal() { toggleCartDrawer(); document.getElementById('checkoutModal').classList.replace('hidden', 'flex'); }
+        function closeCheckoutModal() { document.getElementById('checkoutModal').classList.replace('flex', 'hidden'); }
+
+        async function submitOrder(e) {
+            e.preventDefault();
+            const zoneName = document.getElementById('checkoutZone').value;
+            const zoneObj = ZONES.find(z => z.name === zoneName) || ZONES[0];
+            const payload = {
+                restaurantId: cart[0].restId,
+                items: cart.map(c => ({ itemId: c.id, qty: c.qty, customName: c.name, customPrice: c.price })),
+                deliveryFee: zoneObj.fee,
+                zone: zoneName,
+                riderId: document.getElementById('checkoutRider').value,
+                customer: {
+                    name: document.getElementById('checkoutName').value.trim(),
+                    phone: document.getElementById('checkoutPhone').value.trim(),
+                    address: document.getElementById('checkoutCustomerAddress').value.trim(),
+                    lat: gpsState.customer.lat,
+                    lng: gpsState.customer.lng
+                }
+            };
+            try {
+                const order = await apiFetch('/api/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+                gpsState.customer.label = payload.customer.address;
+                gpsState.trackedOrderId = order.id;
+                cart = [];
+                updateCartUI();
+                closeCheckoutModal();
+                showToast(`تم تسجيل الطلب ${order.id}`, 'جاري فتح التتبع المباشر GPS');
+                openLiveTrackingModal(true);
+            } catch (err) {
+                showToast('خطأ', err.message);
+            }
+        }
+
+        // ==================== LIVE GPS TRACKING ====================
+        const gpsState = {
+            trackedOrderId: null,
+            restaurant: { name: 'مطعم قوص الجديد - شارع الجمهورية', lat: 25.9142, lng: 32.7634 },
+            customer: { label: 'قوص - بجوار محطة سكة حديد قوص', lat: 25.9218, lng: 32.7565 },
+            driver: { lat: 25.9142, lng: 32.7634 },
+            progress: 0.12,
+            timer: null
+        };
+        let leafletMap = null, restaurantMarker, customerMarker, driverMarker, routePolyline, traveledPolyline;
+
+        function detectCustomerGPS() {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(pos => {
+                gpsState.customer.lat = Number(pos.coords.latitude.toFixed(5));
+                gpsState.customer.lng = Number(pos.coords.longitude.toFixed(5));
+                document.getElementById('gpsStatusText').innerHTML = `<span class="text-emerald-400 font-bold">تم التقاط موقعك: ${gpsState.customer.lat}, ${gpsState.customer.lng}</span>`;
+                showToast('تم تحديد موقعك GPS', `${gpsState.customer.lat}, ${gpsState.customer.lng}`);
+            });
+        }
+
+        function viewRestaurantOnGPS(restId) {
+            const rest = restaurants.find(r => r.id === restId);
+            if (!rest) return;
+            gpsState.restaurant = { name: rest.name, lat: rest.lat || 25.9142, lng: rest.lng || 32.7634 };
+            openLiveTrackingModal(true);
+        }
+
+        function openLiveTrackingModal(reset = false) {
+            document.getElementById('liveTrackingModal').classList.replace('hidden', 'flex');
+            document.getElementById('trackingOrderIdBadge').textContent = gpsState.trackedOrderId ? `(${gpsState.trackedOrderId})` : '';
+            if (reset) gpsState.progress = 0.08;
+            setTimeout(() => {
+                if (!leafletMap) {
+                    leafletMap = L.map('gpsTrackingMap').setView([gpsState.restaurant.lat, gpsState.restaurant.lng], 15);
+                    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(leafletMap);
+                    restaurantMarker = L.marker([gpsState.restaurant.lat, gpsState.restaurant.lng], { icon: L.divIcon({ className: '', html: '<div class="custom-gps-pin w-10 h-10 bg-orange-600 text-white"><i class="fa-solid fa-store"></i></div>', iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(leafletMap);
+                    customerMarker = L.marker([gpsState.customer.lat, gpsState.customer.lng], { icon: L.divIcon({ className: '', html: '<div class="custom-gps-pin w-10 h-10 bg-sky-500 text-black"><i class="fa-solid fa-house-user"></i></div>', iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(leafletMap);
+                    driverMarker = L.marker([gpsState.driver.lat, gpsState.driver.lng], { icon: L.divIcon({ className: '', html: '<div class="custom-gps-pin driver-marker-pulse w-11 h-11 bg-amber-400 text-black"><i class="fa-solid fa-motorcycle"></i></div>', iconSize: [44, 44], iconAnchor: [22, 22] }), zIndexOffset: 1000 }).addTo(leafletMap);
+                    routePolyline = L.polyline([], { color: '#64748b', weight: 4, dashArray: '8,8' }).addTo(leafletMap);
+                    traveledPolyline = L.polyline([], { color: '#f59e0b', weight: 5 }).addTo(leafletMap);
+                }
+                leafletMap.invalidateSize();
+                updateGPSMapMarkers();
+                fitAllGPSMarkers();
+                if (gpsState.timer) clearInterval(gpsState.timer);
+                gpsState.timer = setInterval(() => {
+                    if (gpsState.progress < 1) { gpsState.progress = Math.min(1, gpsState.progress + 0.03); updateGPSMapMarkers(); }
+                    else clearInterval(gpsState.timer);
+                }, 1200);
+            }, 150);
+        }
+
+        function closeLiveTrackingModal() { document.getElementById('liveTrackingModal').classList.replace('flex', 'hidden'); }
+
+        function updateGPSMapMarkers() {
+            if (!leafletMap) return;
+            const rLat = gpsState.restaurant.lat, rLng = gpsState.restaurant.lng, cLat = gpsState.customer.lat, cLng = gpsState.customer.lng;
+            const t = gpsState.progress;
+            const dLat = rLat + (cLat - rLat) * t, dLng = rLng + (cLng - rLng) * t;
+            gpsState.driver.lat = dLat; gpsState.driver.lng = dLng;
+            restaurantMarker.setLatLng([rLat, rLng]);
+            customerMarker.setLatLng([cLat, cLng]);
+            driverMarker.setLatLng([dLat, dLng]);
+            routePolyline.setLatLngs([[rLat, rLng], [cLat, cLng]]);
+            traveledPolyline.setLatLngs([[rLat, rLng], [dLat, dLng]]);
+            document.getElementById('trackingEtaText').textContent = t >= 0.99 ? 'وصل الآن!' : `${Math.max(1, Math.ceil((1 - t) * 10))} دقيقة`;
+            document.getElementById('trackingDriverStatus').textContent = t >= 0.99 ? 'أمام باب العميل' : 'يتحرك نحو العميل';
+        }
+
+        function focusMapPoint(target) {
+            if (!leafletMap) return;
+            const pt = target === 'driver' ? gpsState.driver : target === 'restaurant' ? gpsState.restaurant : gpsState.customer;
+            leafletMap.flyTo([pt.lat, pt.lng], 16);
+        }
+        function fitAllGPSMarkers() {
+            if (!leafletMap) return;
+            leafletMap.fitBounds(L.latLngBounds([[gpsState.restaurant.lat, gpsState.restaurant.lng], [gpsState.customer.lat, gpsState.customer.lng]]), { padding: [40, 40] });
+        }
+
+        // ==================== RIDER & ADMIN PORTALS ====================
+        async function switchPortal(portal) {
+            if (portal === 'rider' && !driverPass && !adminPass) { openAuthModal('driver'); return; }
+            if (portal === 'admin' && !adminPass) { openAuthModal('admin'); return; }
+            if (portal === 'rider' || portal === 'admin') {
+                try {
+                    orders = await apiFetch('/api/orders', { headers: { 'x-pass': portal === 'admin' ? adminPass : driverPass || adminPass } });
+                } catch (err) {
+                    if (portal === 'admin') adminPass = ''; else driverPass = '';
+                    openAuthModal(portal === 'admin' ? 'admin' : 'driver');
+                    return;
+                }
+            }
+            ['store', 'rider', 'admin'].forEach(p => document.getElementById(`portal-${p}`).classList.toggle('hidden', p !== portal));
+            document.querySelectorAll('.portal-btn').forEach(b => {
+                const act = b.dataset.portal === portal;
+                b.className = `portal-btn px-3 py-1.5 rounded-xl text-xs transition whitespace-nowrap cursor-pointer ${act ? 'bg-amber-500 text-black font-black' : 'text-slate-300 hover:text-white font-bold'}`;
+            });
+            if (portal === 'rider') renderRiderPortal();
+            if (portal === 'admin') renderAdminDashboard();
+        }
+
+        function openAuthModal(role) {
+            pendingAuthRole = role;
+            document.getElementById('authModalTitle').textContent = role === 'admin' ? 'دخول لوحة الإدارة' : 'دخول تطبيق المندوب';
+            document.getElementById('authModalHint').textContent = role === 'admin' ? 'كلمة المرور الافتراضية للإدارة: admin123' : 'كلمة المرور الافتراضية للمندوب: driver123';
+            document.getElementById('authPassInput').value = '';
+            document.getElementById('authErrorMsg').classList.add('hidden');
+            document.getElementById('authModal').classList.replace('hidden', 'flex');
+        }
+        function closeAuthModal() { document.getElementById('authModal').classList.replace('flex', 'hidden'); }
+
+        async function submitAuth(e) {
+            e.preventDefault();
+            const pass = document.getElementById('authPassInput').value;
+            try {
+                await apiFetch('/api/auth/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: pendingAuthRole, pass }) });
+                if (pendingAuthRole === 'admin') { adminPass = pass; try { sessionStorage.setItem('qus_admin_pass', pass); } catch (ex) {} }
+                else { driverPass = pass; try { sessionStorage.setItem('qus_driver_pass', pass); } catch (ex) {} }
+                closeAuthModal();
+                switchPortal(pendingAuthRole === 'admin' ? 'admin' : 'rider');
+            } catch (err) {
+                const el = document.getElementById('authErrorMsg');
+                el.textContent = err.message;
+                el.classList.remove('hidden');
+            }
+        }
+
+        function renderRiderPortal() {
+            const rId = document.getElementById('riderSelect').value || 'r1';
+            const rOrders = orders.filter(o => (o.riderId || 'r1') === rId);
+            const delivered = rOrders.filter(o => o.status === 'اتسلم').length;
+            const collected = rOrders.reduce((s, o) => s + Number(o.collectedAmount || 0), 0);
+
+            document.getElementById('riderStatsBar').innerHTML = `
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">أوردرات المندوب</div><div class="text-2xl font-black text-white mt-1">${rOrders.length}</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">تم التسليم</div><div class="text-2xl font-black text-emerald-400 mt-1">${delivered}</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">قيد التوصيل</div><div class="text-2xl font-black text-amber-400 mt-1">${rOrders.length - delivered}</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">التحصيل النقدي</div><div class="text-2xl font-black text-white mt-1">${collected} ج.م</div></div>
+            `;
+
+            document.getElementById('riderOrdersList').innerHTML = rOrders.map(o => `
+                <div class="bg-[#141821] border border-white/10 rounded-3xl p-5 space-y-4">
+                    <div class="flex justify-between items-start border-b border-white/10 pb-3">
+                        <div><span class="font-black text-white">${o.id}</span> <span class="text-xs text-amber-400 mr-2">${o.restaurant?.name || ''}</span></div>
+                        <span class="px-2.5 py-1 rounded-lg text-xs font-black ${o.status === 'اتسلم' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${o.status}</span>
+                    </div>
+                    <div class="text-xs text-slate-300 bg-white/5 p-3 rounded-2xl space-y-1">
+                        <div><strong>العميل:</strong> ${o.customer?.name || ''} — ${o.customer?.phone || ''}</div>
+                        <div><strong>العنوان:</strong> ${o.zone || ''} — ${o.customer?.address || ''}</div>
+                        <div><strong>المطلوب تحصيله:</strong> <strong class="text-amber-400">${o.total} ج.م</strong></div>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block text-xs font-bold text-amber-300">تصوير العميل عند استلام الأوردر (توثيق):</label>
+                        <div class="flex flex-wrap gap-2">
+                            <label class="cursor-pointer bg-amber-500 hover:bg-amber-400 text-black text-xs font-black px-3.5 py-2 rounded-xl inline-flex items-center gap-1.5">
+                                <i class="fa-solid fa-camera"></i><span>التقاط / رفع صورة العميل</span>
+                                <input type="file" accept="image/*" capture="environment" class="hidden" onchange="uploadProofFile('${o.id}', this)">
+                            </label>
+                            <button type="button" onclick="pushRiderGPS('${o.id}')" class="bg-sky-500/20 text-sky-300 border border-sky-500/30 text-xs font-bold px-3 py-2 rounded-xl cursor-pointer"><i class="fa-solid fa-location-crosshairs ml-1"></i>إرسال موقعي GPS</button>
+                        </div>
+                        ${o.proof ? `<div class="flex items-center gap-3 bg-emerald-500/10 border border-emerald-500/30 p-2 rounded-xl"><img src="${o.proof}" class="w-16 h-12 object-cover rounded-lg cursor-pointer" onclick="openPhotoModal('${o.id}')"><span class="text-xs text-emerald-300 font-bold">تم حفظ صورة العميل ✓</span></div>` : ''}
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/10">
+                        <select id="r-status-${o.id}" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs font-bold">
+                            <option value="جديد" ${o.status === 'جديد' ? 'selected' : ''}>جديد</option>
+                            <option value="في الطريق" ${o.status === 'في الطريق' ? 'selected' : ''}>في الطريق</option>
+                            <option value="اتسلم" ${o.status === 'اتسلم' ? 'selected' : ''}>تم التسليم للعميل</option>
+                            <option value="لم يسلم" ${o.status === 'لم يسلم' ? 'selected' : ''}>لم يتم التسليم</option>
+                        </select>
+                        <input id="r-col-${o.id}" type="number" min="0" value="${o.collectedAmount || 0}" placeholder="المبلغ المحصل" class="bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs font-bold">
+                    </div>
+                    <input id="r-note-${o.id}" type="text" value="${o.note || ''}" placeholder="ملاحظات التسليم..." class="w-full bg-[#0b0d10] border border-white/15 text-white rounded-xl px-3 py-2 text-xs">
+                    <button onclick="saveRiderStatus('${o.id}')" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-black py-2.5 rounded-xl text-xs cursor-pointer">حفظ تأكيد التسليم والتحصيل</button>
+                </div>
+            `).join('');
+        }
+
+        async function uploadProofFile(orderId, input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append('photo', file);
+            fd.append('status', 'اتسلم');
+            fd.append('collectedAmount', document.getElementById(`r-col-${orderId}`)?.value || 0);
+            fd.append('note', document.getElementById(`r-note-${orderId}`)?.value || '');
+            try {
+                await apiFetch(`/api/orders/${orderId}/proof`, { method: 'POST', headers: { 'x-pass': driverPass || adminPass }, body: fd });
+                orders = await apiFetch('/api/orders', { headers: { 'x-pass': driverPass || adminPass } });
+                renderRiderPortal();
+                showToast('تم رفع صورة العميل', `توثيق الطلب ${orderId} محفوظ`);
+            } catch (err) { showToast('خطأ', err.message); }
+        }
+
+        function pushRiderGPS(orderId) {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.getCurrentPosition(async pos => {
+                await apiFetch(`/api/orders/${orderId}/location`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-pass': driverPass || adminPass },
+                    body: JSON.stringify({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+                });
+                showToast('تم تحديث موقع المندوب', 'تم إرسال إحداثيات GPS للسيرفر');
+            });
+        }
+
+        async function saveRiderStatus(orderId) {
+            const status = document.getElementById(`r-status-${orderId}`).value;
+            const collectedAmount = Number(document.getElementById(`r-col-${orderId}`).value || 0);
+            const note = document.getElementById(`r-note-${orderId}`).value;
+            try {
+                await apiFetch(`/api/orders/${orderId}/status`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'x-pass': driverPass || adminPass },
+                    body: JSON.stringify({ status, collectedAmount, note })
+                });
+                orders = await apiFetch('/api/orders', { headers: { 'x-pass': driverPass || adminPass } });
+                renderRiderPortal();
+                showToast('تم الحفظ', `تم تحديث حالة وتحصيل ${orderId}`);
+            } catch (err) { showToast('خطأ', err.message); }
+        }
+
+        async function refreshAdminData() {
+            orders = await apiFetch('/api/orders', { headers: { 'x-pass': adminPass } });
+            renderAdminDashboard();
+            showToast('تم التحديث', 'تم جلب أحدث الطلبات والتحصيل');
+        }
+
+        function renderAdminDashboard() {
+            const totalOrders = orders.length;
+            const delivered = orders.filter(o => o.status === 'اتسلم').length;
+            const totalDue = orders.reduce((s, o) => s + Number(o.total || 0), 0);
+            const totalCol = orders.reduce((s, o) => s + Number(o.collectedAmount || 0), 0);
+
+            document.getElementById('adminKpis').innerHTML = `
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">إجمالي الطلبات</div><div class="text-2xl font-black text-white mt-1">${totalOrders}</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">تم التسليم</div><div class="text-2xl font-black text-emerald-400 mt-1">${delivered} / ${totalOrders}</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">إجمالي المحصّل</div><div class="text-2xl font-black text-amber-400 mt-1">${totalCol} ج.م</div></div>
+                <div class="bg-[#141821] border border-white/10 p-4 rounded-2xl"><div class="text-xs text-slate-400">متبقي قيد التحصيل</div><div class="text-2xl font-black text-rose-400 mt-1">${Math.max(0, totalDue - totalCol)} ج.م</div></div>
+            `;
+
+            const rTotals = RIDERS.map(r => {
+                const list = orders.filter(o => (o.riderId || 'r1') === r.id);
+                const col = list.reduce((s, o) => s + Number(o.collectedAmount || 0), 0);
+                const unsettled = list.filter(o => !o.settled).reduce((s, o) => s + Number(o.collectedAmount || 0), 0);
+                return { ...r, count: list.length, col, unsettled };
+            });
+
+            document.getElementById('riderSettlementsTable').innerHTML = rTotals.map(r => `
+                <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-white/5 border border-white/10 text-xs">
+                    <div><strong class="text-white text-sm">${r.name}</strong> <span class="text-slate-400">(${r.count} طلب • محصّل ${r.col} ج.م)</span></div>
+                    ${r.unsettled > 0 ? `<button onclick="settleRiderCash('${r.id}')" class="bg-emerald-500 text-black font-black px-3 py-1.5 rounded-xl cursor-pointer">تسوية ${r.unsettled} ج.م</button>` : '<span class="text-emerald-400 font-bold">العهدة مسواة ✓</span>'}
+                </div>
+            `).join('');
+
+            const ctx = document.getElementById('riderCollectionChart').getContext('2d');
+            if (collectionChartInstance) collectionChartInstance.destroy();
+            collectionChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: { labels: rTotals.map(r => r.name), datasets: [{ label: 'المحصّل (ج.م)', data: rTotals.map(r => r.col), backgroundColor: ['#f59e0b', '#10b981', '#38bdf8'], borderRadius: 8 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+            });
+
+            const fStatus = document.getElementById('adminStatusFilter').value;
+            const rows = orders.filter(o => fStatus === 'all' || o.status === fStatus);
+            document.getElementById('adminOrdersTbody').innerHTML = rows.map(o => {
+                const diff = Number(o.collectedAmount || 0) - Number(o.total || 0);
+                return `
+                    <tr class="hover:bg-white/5">
+                        <td class="p-3 font-bold text-white">${o.id}</td>
+                        <td class="p-3"><div class="font-bold text-white">${o.restaurant?.name || ''}</div><div class="text-[11px] text-slate-400">${o.customer?.name || ''}</div></td>
+                        <td class="p-3 text-xs">${RIDERS.find(x => x.id === o.riderId)?.name || 'كابتن محمود'}</td>
+                        <td class="p-3"><span class="px-2 py-1 rounded-lg text-[11px] font-bold ${o.status === 'اتسلم' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${o.status}</span></td>
+                        <td class="p-3 font-bold">${o.total} ج.م</td>
+                        <td class="p-3 font-black text-emerald-400">${o.collectedAmount || 0} ج.م</td>
+                        <td class="p-3 text-xs ${diff === 0 ? 'text-emerald-400' : 'text-rose-400'}">${diff} ج.م</td>
+                        <td class="p-3">${o.proof ? `<button onclick="openPhotoModal('${o.id}')" class="bg-amber-500 text-black text-[11px] font-black px-2.5 py-1 rounded-lg cursor-pointer">عرض الصورة</button>` : '<span class="text-slate-500 text-[11px]">—</span>'}</td>
+                    </tr>
+                `;
+            }).join('');
+
+            document.getElementById('adminMenuEditor').innerHTML = menuItems.map(m => `
+                <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-white/5 border border-white/10">
+                    <div class="min-w-0"><div class="text-[10px] text-amber-400 truncate">${m.restName}</div><div class="text-xs font-bold text-white truncate">${m.name}</div></div>
+                    <input type="number" min="5" value="${m.price}" onchange="updateMealPrice('${m.restId}', '${m.id}', this.value)" class="w-16 bg-[#0b0d10] border border-white/15 rounded-lg px-2 py-1 text-xs font-bold text-center text-white">
+                </div>
+            `).join('');
+        }
+
+        async function settleRiderCash(riderId) {
+            await apiFetch(`/api/riders/${riderId}/settle`, { method: 'POST', headers: { 'x-pass': adminPass } });
+            await refreshAdminData();
+        }
+
+        async function updateMealPrice(restId, mealId, val) {
+            await apiFetch(`/api/restaurants/${restId}/items/${mealId}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', 'x-pass': adminPass },
+                body: JSON.stringify({ price: Number(val) })
+            });
+            await loadData();
+            showToast('تم تحديث السعر', `${val} ج.م`);
+        }
+
+        async function handleAddMeal(e) {
+            e.preventDefault();
+            const restId = document.getElementById('newMealRest').value;
+            const name = document.getElementById('newMealName').value.trim();
+            const category = document.getElementById('newMealCat').value;
+            const price = Number(document.getElementById('newMealPrice').value);
+            await apiFetch(`/api/restaurants/${restId}/items`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-pass': adminPass },
+                body: JSON.stringify({ name, category, price })
+            });
+            await loadData();
+            renderAdminDashboard();
+            e.target.reset();
+            showToast('تمت إضافة الوجبة', name);
+        }
+
+        function openPhotoModal(orderId) {
+            const o = orders.find(x => x.id === orderId);
+            if (!o || !o.proof) return;
+            document.getElementById('photoModalTitle').textContent = `صورة توثيق العميل — ${o.id}`;
+            document.getElementById('photoModalImg').src = o.proof;
+            document.getElementById('photoModalMeta').textContent = `العميل: ${o.customer?.name || ''} | المحصّل: ${o.collectedAmount || 0} من ${o.total} ج.م`;
+            document.getElementById('photoModal').classList.replace('hidden', 'flex');
+        }
+        function closePhotoModal() { document.getElementById('photoModal').classList.replace('flex', 'hidden'); }
+
+        function exportAdminCsv() {
+            const rows = [['رقم الطلب', 'المطعم', 'العميل', 'الحالة', 'المطلوب', 'المحصّل']];
+            orders.forEach(o => rows.push([o.id, o.restaurant?.name || '', o.customer?.name || '', o.status, o.total, o.collectedAmount || 0]));
+            const blob = new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'qus_orders.csv'; a.click();
+        }
+
+        let toastTimeout;
+        function showToast(title, sub) {
+            const t = document.getElementById('toastNotification');
+            document.getElementById('toastTitle').textContent = title;
+            document.getElementById('toastSub').textContent = sub || '';
+            t.classList.remove('translate-y-24', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => t.classList.add('translate-y-24', 'opacity-0'), 2600);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            document.getElementById('checkoutZone').innerHTML = ZONES.map(z => `<option value="${z.name}">${z.name} (+${z.fee} ج.م)</option>`).join('');
+            document.getElementById('checkoutRider').innerHTML = RIDERS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+            document.getElementById('riderSelect').innerHTML = RIDERS.map(r => `<option value="${r.id}">${r.name} (${r.area})</option>`).join('');
+            loadData();
+            updateCartUI();
+        });
+    </script>
+</body>
+</html>

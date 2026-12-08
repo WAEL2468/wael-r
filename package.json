@@ -1,0 +1,16 @@
+{
+  "name": "qus-food",
+  "version": "1.0.0",
+  "description": "منصة مطاعم مركز قوص محافظة قنا - متجر كامل مع صور 3D وتوثيق الدليفري بالصورة",
+  "main": "server.js",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1"
+  }
+}
